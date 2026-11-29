@@ -89,6 +89,14 @@ a.ytb.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--lin
 .rx .rxbtns button{flex:1;padding:14px;border-radius:14px;font-weight:800;background:rgba(255,255,255,.14);color:#fff}
 .rx .rxbtns button.pri{background:var(--or)}
 .rx .rxcount{font-size:110px;font-weight:800}
+
+/* rappel planification (dimanche soir) */
+.card.remind{border-color:#B3261E;background:linear-gradient(90deg,rgba(179,38,30,.16),var(--card) 75%);animation:remfade 2.6s ease-in-out infinite}
+@keyframes remfade{0%,100%{box-shadow:0 0 0 0 rgba(179,38,30,.0)}50%{box-shadow:0 0 0 4px rgba(179,38,30,.22)}}
+.remtag{display:inline-block;background:#B3261E;color:#fff;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 10px;margin-bottom:8px}
+.rembanner{background:#B3261E;color:#fff;border-radius:14px;padding:12px 14px;margin:0 0 12px;font-size:14px;line-height:1.4}
+.rembanner b{display:block;font-size:15px}
+@media (prefers-reduced-motion:reduce){.card.remind{animation:none}}
 /* tabbar */
 nav.tabs{position:fixed;bottom:0;width:100%;max-width:480px;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 4px calc(56px + env(safe-area-inset-bottom));z-index:6}
 nav.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:6px 0;position:relative}
@@ -829,11 +837,16 @@ function authView() {
 }
 
 /* ---- Équipe ---- */
+/* Rappel : dimanche dès 17 h et lundi, athlètes sans plan pour la semaine à venir */
+function remindWeek() { const n = new Date(), d = n.getDay(), hr = n.getHours(); if (!(d === 1 || (d === 0 && hr >= 17))) return null; return monday(new Date(n.getTime() + 7 * 36e5)); }
+function weekEmpty(a, mon) { for (let i = 0; i < 7; i++) if ((a.sessions[iso(addDays(mon, i))] || []).length) return false; return true; }
 function teamView() {
   const list = S.athletes.filter(a => !!a.archived === ui.arch);
   const mon = ui.wk;
   const lab = ui.range === 'week' ? `${fmtD(mon)} – ${fmtD(addDays(mon, 6))}` : MOIS[mon.getMonth()] + ' ' + mon.getFullYear();
+  const rw = ui.arch ? null : remindWeek(), miss = rw ? list.filter(a => weekEmpty(a, rw)) : [];
   return `<h1 class="title">Vue d'<em>ensemble</em></h1>
+  ${miss.length ? `<div class="rembanner"><b>🔔 ${miss.length} athlète${miss.length > 1 ? 's' : ''} sans plan pour la semaine du ${fmtD(rw)}</b>${miss.map(a => esc(a.name)).join(', ')}</div>` : ''}
   <p class="sub">Touche un athlète pour ouvrir son plan. Le point orange signale un message non lu.</p>
   <div class="seg" style="margin-bottom:12px"><button class="${ui.range === 'week' ? 'on' : ''}" data-a="range" data-k="week">Semaine</button><button class="${ui.range === 'month' ? 'on' : ''}" data-a="range" data-k="month">Mois</button></div>
   <div class="row" style="margin-bottom:12px"><button class="ic-btn" data-a="prev">‹</button><div class="sp" style="text-align:center;font-weight:700">${lab}</div><button class="ic-btn" data-a="next">›</button><button class="btn sm ghost" data-a="today">Aujourd'hui</button></div>
@@ -851,7 +864,8 @@ function teamCard(a) {
   }
   const wt = a.weeks[iso(monday(ui.wk))];
   const u = unread(a);
-  return `<div class="card" data-a="openAthlete" data-id="${a.id}" style="cursor:pointer">
+  const rw = a.archived ? null : remindWeek(), rem = rw && weekEmpty(a, rw);
+  return `<div class="card${rem ? ' remind' : ''}" data-a="openAthlete" data-id="${a.id}" style="cursor:pointer">${rem ? `<div class="remtag">⚠️ Plan du ${fmtD(rw)} à remplir</div>` : ''}
     <div class="row"><div class="avatar">${esc(a.name.trim().slice(0, 2).toUpperCase())}</div>
     <div class="sp"><div style="font-weight:800;font-size:16px">${esc(a.name)} ${u ? '<span class="badge">' + u + ' msg</span>' : ''}</div>
     <div class="small mut">${DISC[a.disc || 'run'][1]} ${DISC[a.disc || 'run'][0]} · ${st.done}/${st.n} séances · ${Math.round(st.min / 6) / 10} h prévues</div></div>
