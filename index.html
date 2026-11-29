@@ -70,11 +70,13 @@ a.ytb.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--lin
 /* jeu de réflexes */
 .rx{position:fixed;inset:0;z-index:40;background:#101114;color:#fff;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 16px);user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .rx .rxtop{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
-.rx .rxinfo{text-align:center;min-height:30px;margin:8px 0;font-weight:800;font-size:17px;letter-spacing:.04em;text-transform:uppercase}
-.rx .rxbar{height:5px;background:rgba(255,255,255,.18);border-radius:9px;overflow:hidden}
+.rx .rxinfo{display:flex;align-items:center;justify-content:center;text-align:center;min-height:64px;margin:10px 0 4px;padding:10px 14px;border-radius:16px;background:#1d1f25;font-weight:800;font-size:26px;line-height:1.15;letter-spacing:.03em;text-transform:uppercase}
+.rx .rxinfo.col{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.rx .rxinfo small{display:block;font-size:13px;font-weight:700;opacity:.85;letter-spacing:.04em;margin-top:2px;text-transform:none}
+.rx .rxbar{height:6px;background:rgba(255,255,255,.18);border-radius:9px;overflow:hidden;margin-top:8px}
 .rx .rxbar i{display:block;height:100%;background:var(--or);width:100%}
-.rx .rxgrid{flex:1;display:grid;gap:12px;margin:12px 0;min-height:0}
-.rx .pad{border-radius:50%;background:#1d1f25;border:3px solid #2a2d35;aspect-ratio:1;width:100%;max-height:100%;margin:auto;transition:transform .08s}
+.rx .rxgrid{flex:1;display:grid;gap:14px;margin:8px 0 74px;min-height:0;justify-content:center;align-content:center}
+.rx .pad{border-radius:50%;background:#1d1f25;border:3px solid #2a2d35;width:100%;height:100%;padding:0;transition:transform .08s}
 .rx .pad.on{border-color:#fff;box-shadow:0 0 28px currentColor,inset 0 0 24px rgba(255,255,255,.35);transform:scale(1.04)}
 .rx .pad.bad{background:#7a1f1f !important;border-color:#ff5a5a}
 .rx .rxend{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px}
@@ -693,14 +695,18 @@ function rxStart() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
   const cols = cfg.n === 4 ? 2 : cfg.n === 6 ? 2 : 3, el = document.createElement('div'); el.className = 'rx'; el.id = 'rx';
   el.innerHTML = `<div class="rxtop"><span id="rxscore">0</span><span id="rxleft"></span><button type="button" data-rx="quit" style="color:#fff;font-weight:800">✕</button></div><div class="rxbar"><i id="rxbar"></i></div><div class="rxinfo" id="rxinfo"></div>
-  <div class="rxgrid" id="rxgrid" style="grid-template-columns:repeat(${cols},1fr);grid-auto-rows:1fr">${Array.from({ length: cfg.n }, (_, i) => `<button type="button" class="pad" data-pad="${i}" aria-label="Cible ${i + 1}"></button>`).join('')}</div>`;
+  <div class="rxgrid" id="rxgrid" >${Array.from({ length: cfg.n }, (_, i) => `<button type="button" class="pad" data-pad="${i}" aria-label="Cible ${i + 1}"></button>`).join('')}</div>`;
   document.body.appendChild(el);
   let wl = null; try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (!RXS) w.release(); else RXS.wl = w; }).catch(() => {}); } catch (e) {}
   RXS = { cfg, ac, el, hits: 0, miss: 0, times: [], lit: [], need: 0, litAt: 0, tgt: 0, timer: 0, to: 0, running: false, last: [], wl };
+  rxFit();
   el.addEventListener('pointerdown', e => { if (RXS && RXS.ended) return; const b = e.target.closest('[data-pad]'), q = e.target.closest('[data-rx]'); if (q) { rxStop(); return; } if (b) rxTap(+b.dataset.pad); });
-  const info = el.querySelector('#rxinfo'); let n = 3; info.innerHTML = '<span class="rxcount">3</span>';
-  const cd = setInterval(() => { if (!RXS) { clearInterval(cd); return; } n--; if (n > 0) { info.innerHTML = '<span class="rxcount">' + n + '</span>'; rxBeep(440); } else { clearInterval(cd); info.textContent = ''; rxBeep(880); RXS.running = true; RXS.tEnd = performance.now() + cfg.dur * 1000; RXS.tick = setInterval(rxTick, 80); rxNext(); } }, 800);
+  const info = el.querySelector('#rxinfo'); let n = 3; info.innerHTML = '<span class="rxcount">3</span>'; const hint = { react: 'Tape la cible dès qu\'elle s\'allume', color: 'Tape seulement la couleur demandée', double: 'Tape les 2 cibles allumées' }[cfg.mode]; info.dataset.hint = hint;
+  const cd = setInterval(() => { if (!RXS) { clearInterval(cd); return; } n--; if (n > 0) { info.innerHTML = '<span class="rxcount">' + n + '</span>'; rxBeep(440); } else { clearInterval(cd); info.className = 'rxinfo'; info.style.background = ''; info.innerHTML = RXS.cfg.mode === 'color' ? '' : esc(hint); rxBeep(880); RXS.running = true; RXS.tEnd = performance.now() + cfg.dur * 1000; RXS.tick = setInterval(rxTick, 80); rxNext(); } }, 800);
 }
+function rxFit() { const s = RXS; if (!s) return; const g = s.el.querySelector('#rxgrid'); if (!g) return; const n = s.cfg.n, cols = n === 4 ? 2 : n === 6 ? 2 : 3, rows = Math.ceil(n / cols), gap = 14, w = g.clientWidth, hh = g.clientHeight, size = Math.max(60, Math.floor(Math.min((w - gap * (cols - 1)) / cols, (hh - gap * (rows - 1)) / rows)));
+  g.style.gridTemplateColumns = 'repeat(' + cols + ',' + size + 'px)'; g.style.gridAutoRows = size + 'px'; }
+addEventListener('resize', () => rxFit());
 function rxTick() { const s = RXS; if (!s || !s.running) return; const left = s.tEnd - performance.now(); if (left <= 0) { rxEnd(); return; } s.el.querySelector('#rxleft').textContent = Math.ceil(left / 1000) + ' s'; s.el.querySelector('#rxbar').style.width = (left / (s.cfg.dur * 1000) * 100) + '%'; }
 function rxClear() { const s = RXS; if (!s) return; clearTimeout(s.to); s.lit = []; s.el.querySelectorAll('.pad').forEach(p => { p.classList.remove('on', 'bad'); p.style.background = ''; p.style.color = ''; }); }
 function rxNext() {
@@ -708,7 +714,7 @@ function rxNext() {
   s.to = setTimeout(() => { if (!RXS || !RXS.running) return; const c = s.cfg, base = RX_DIFF[c.diff][1] + (c.mode === 'double' ? 450 : 0), many = c.mode === 'double' ? 2 : 1;
     const pool = [...Array(c.n).keys()].filter(i => !s.last.includes(i)), pads = []; while (pads.length < many && pool.length) pads.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     let col = RX_COL[Math.floor(Math.random() * RX_COL.length)];
-    if (c.mode === 'color') { if (!s.tgt || Math.random() < .15) s.tgt = Math.floor(Math.random() * RX_COL.length); col = Math.random() < .6 ? RX_COL[s.tgt] : RX_COL[(s.tgt + 1 + Math.floor(Math.random() * (RX_COL.length - 1))) % RX_COL.length]; s.el.querySelector('#rxinfo').innerHTML = 'Tape les <span style="color:' + RX_COL[s.tgt][0] + '">' + RX_COL[s.tgt][1] + 's</span>'; s.isT = col === RX_COL[s.tgt]; }
+    if (c.mode === 'color') { if (!s.tgt || Math.random() < .15) s.tgt = Math.floor(Math.random() * RX_COL.length); col = Math.random() < .6 ? RX_COL[s.tgt] : RX_COL[(s.tgt + 1 + Math.floor(Math.random() * (RX_COL.length - 1))) % RX_COL.length]; { const ii = s.el.querySelector('#rxinfo'); ii.className = 'rxinfo col'; ii.style.background = RX_COL[s.tgt][0]; ii.style.color = s.tgt === 3 ? '#1b1b1b' : '#fff'; ii.style.textShadow = s.tgt === 3 ? 'none' : ''; ii.innerHTML = '<div>Tape les ' + RX_COL[s.tgt][1] + 's<small>Ignore les autres couleurs</small></div>'; } s.isT = col === RX_COL[s.tgt]; }
     else s.isT = true;
     s.lit = pads; s.need = s.isT ? pads.length : 0; s.litAt = performance.now(); s.last = pads;
     pads.forEach(i => { const p = s.el.querySelector('[data-pad="' + i + '"]'); p.style.background = col[0]; p.style.color = col[0]; p.classList.add('on'); });
