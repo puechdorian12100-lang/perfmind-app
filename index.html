@@ -471,8 +471,9 @@ async function dbw(fn) {
 const athRow = a => ({ name: a.name, archived: !!a.archived, disc: a.disc || 'run', fcmax: num(a.fcmax), fcrest: num(a.fcrest), vma: num(a.vma), ftp: num(a.ftp), weight: num(a.weight), hx_pace: a.hxPace || null, sports: a.sports || [], hx: a.hx || {}, constraints: a.constraints || '', days_off: a.daysOff || [] });
 const addMonth = d => { const x = new Date(d.getFullYear(), d.getMonth() + 1, 1); x.setDate(Math.min(d.getDate(), new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); return x; };
 const frD = s => parse(s).toLocaleDateString('fr-FR');
-const payOk = a => !!a.paidUntil && a.paidUntil >= iso(new Date());
-const payBtn = (a, edit) => { const ok = payOk(a), tip = ok ? 'Payé jusqu\'au ' + frD(a.paidUntil) : (a.paidUntil ? 'Paiement expiré le ' + frD(a.paidUntil) : 'Paiement non validé'); return edit ? `<button class="pay ${ok ? 'ok' : 'ko'}" data-a="payOpen" data-id="${a.id}" title="${tip}">€</button>` : `<span class="pay ${ok ? 'ok' : 'ko'}" title="${tip}">€</span>`; };
+const payWeekMon = () => ui.range === 'month' ? monday(new Date()) : monday(ui.wk);
+const payOk = (a, mon) => !!(a.wpaid || {})[iso(mon || payWeekMon())];
+const payBtn = (a, edit) => { const mon = payWeekMon(), ok = payOk(a, mon), tip = 'Semaine du ' + fmtD(mon) + (ok ? ' : payée' : ' : non payée'); return edit ? `<button class="pay ${ok ? 'ok' : 'ko'}" data-a="payWeek" data-id="${a.id}" data-wk="${iso(mon)}" title="${tip}" aria-label="${tip}">€</button>` : `<span class="pay ${ok ? 'ok' : 'ko'}" title="${tip}">€</span>`; };
 const upAthlete = a => dbw(() => sb.from('athletes').update(athRow(a)).eq('id', a.id));
 const timers = {};
 const VAPID_PUB = 'BJJqMbfo85R5krutu241c-TtDGy8Tr0w-zud7akYEd8F-mHMP_lRyRI-425n0J9fLHfzZRakbwlvrQn5riQHI1E';
@@ -523,13 +524,14 @@ async function seedTemplates() {
   S.templates = rows.map(r => ({ id: r.id, disc: r.disc, title: r.title, type: r.type, dur: nz(r.dur), dist: nz(r.dist), elev: '', desc: r.descr }));
 }
 async function loadAll() {
-  const [ath, ses, wk, gl, msg, tpl] = await Promise.all([
+  const [ath, ses, wk, gl, msg, tpl, wpay] = await Promise.all([
     fetchAll('athletes', ['created_at', 'id']), fetchAll('sessions', ['date', 'created_at', 'id']), fetchAll('weeks', ['athlete_id', 'week']),
-    fetchAll('goals', ['date', 'id']), fetchAll('messages', ['created_at', 'id']), fetchAll('templates', ['title', 'id'])]);
+    fetchAll('goals', ['date', 'id']), fetchAll('messages', ['created_at', 'id']), fetchAll('templates', ['title', 'id']), fetchAll('week_payments', ['athlete_id', 'week'])]);
   const by = {};
   S.athletes = ath.map(r => { const a = { id: r.id, name: r.name, code: r.code, archived: r.archived, disc: r.disc, fcmax: nz(r.fcmax), fcrest: nz(r.fcrest), vma: nz(r.vma), ftp: nz(r.ftp), weight: nz(r.weight), hxPace: r.hx_pace || '', sports: r.sports || [], paidUntil: r.paid_until || '', hx: r.hx || {}, constraints: r.constraints || '', daysOff: r.days_off || [], user_id: r.user_id, weeks: {}, goals: [], sessions: {}, messages: [] }; by[a.id] = a; return a; });
   ses.forEach(r => { const a = by[r.athlete_id]; if (a) (a.sessions[r.date] = a.sessions[r.date] || []).push({ id: r.id, type: STYPES[r.type] ? r.type : 'other', title: r.title, dur: nz(r.dur), dist: nz(r.dist), elev: nz(r.elev), desc: r.descr, done: r.done, feel: r.feel, rpe: r.rpe || '', byAthlete: !!r.by_athlete }); });
   wk.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].weeks[r.week] = r.type; });
+  S.athletes.forEach(a => { a.wpaid = {}; }); wpay.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].wpaid[r.week] = true; });
   gl.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].goals.push({ id: r.id, name: r.name, date: r.date, prio: r.prio, details: r.details || '', byAthlete: !!r.by_athlete }); });
   msg.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].messages.push({ id: r.id, from: r.sender, text: r.body, ts: Date.parse(r.created_at), read: r.read, audioPath: r.audio_path || '' }); });
   S.templates = tpl.map(r => ({ id: r.id, disc: r.disc, title: r.title, type: r.type, dur: nz(r.dur), dist: nz(r.dist), elev: nz(r.elev), desc: r.descr }));
@@ -1459,6 +1461,9 @@ const A_ = {
   newAthlete() { ui.modal = `<h3>Nouveau coureur</h3><form id="f"><label class="f">Nom</label><input type="text" name="name" placeholder="Prénom Nom"><label class="f">Discipline</label><select name="disc">${Object.entries(DISC).map(([k, v]) => `<option value="${k}">${v[1]} ${v[0]}</option>`).join('')}</select>
   <div class="grid2"><div><label class="f">FC max</label><input type="number" name="fcmax" inputmode="numeric"></div><div><label class="f">VMA (km/h) ou FTP (W)</label><input type="number" name="vma" step="0.1" inputmode="decimal"></div></div><div style="height:14px"></div><button type="button" class="btn block" data-a="saveAthlete">Créer</button><button type="button" class="btn ghost block" style="margin-top:8px" data-a="closeModal">Annuler</button></form>`; render(); },
   async saveAthlete() { const f = new FormData($('#f')); const n = f.get('name').trim(); if (!n) return toast('Nom requis'); const dc = f.get('disc'); const a = newAthlete(n, { disc: dc, fcmax: f.get('fcmax'), vma: dc === 'bike' ? '' : f.get('vma'), ftp: dc === 'bike' ? f.get('vma') : '' }); const r = await dbw(() => sb.from('athletes').insert({ id: a.id, coach_id: AUTH.user.id, ...athRow(a) }).select('code').single()); if (!r) return; a.code = r.data.code; S.athletes.push(a); ui.modal = `<h3>${esc(n)} est ajouté</h3><p class="sub">Code athlète à lui transmettre :</p><div class="card title" style="text-align:center;letter-spacing:.25em;font-size:28px;color:var(--or)">${a.code}</div><button class="btn block" data-a="closeModal">OK</button>`; render(); },
+  payWeek(t, e) { if (e) e.stopPropagation(); const a = A(t.dataset.id), wk = t.dataset.wk; if (!a || S.role !== 'coach') return; a.wpaid = a.wpaid || {};
+    if (a.wpaid[wk]) { delete a.wpaid[wk]; dbw(() => sb.from('week_payments').delete().eq('athlete_id', a.id).eq('week', wk)); toast('Paiement annulé · semaine du ' + fmtD(parse(wk))); }
+    else { a.wpaid[wk] = true; dbw(() => sb.from('week_payments').upsert({ athlete_id: a.id, week: wk })); toast('✓ Semaine du ' + fmtD(parse(wk)) + ' payée'); } render(); },
   payOpen(t) { const a = A(t.dataset.id); if (!a) return; const id = a.id, ok = payOk(a);
     ui.modal = `<h3>${esc(a.name)}</h3>` + (ok
       ? `<p class="sub">Payé jusqu'au <b>${frD(a.paidUntil)}</b></p><button class="btn block" data-a="payAdd" data-id="${id}">+1 mois supplémentaire</button><button class="btn danger block" style="margin-top:8px" data-a="payCancel" data-id="${id}">Annuler le paiement</button>`
