@@ -843,7 +843,7 @@ async function stravaCall(action) {
 function stravaCard() {
   const a = A(S.linked); if (!a || S.role !== 'athlete') return '';
   return `<div class="card"><div class="row"><div class="sp"><div style="font-weight:800">🟧 Strava</div><div class="small mut">${a.strava ? 'Connecté : tes séances synchronisées depuis ta montre arrivent ici toutes seules.' : 'Connecte ton compte : chaque séance synchronisée sur Strava arrive automatiquement dans ton plan.'}</div></div></div>
-  <div class="row" style="margin-top:10px;gap:8px">${a.strava ? `<button class="btn sm" data-a="stravaSync">🔄 Synchroniser</button><button class="btn sm ghost" data-a="stravaOff">Déconnecter</button>` : `<button class="btn sm" data-a="stravaOn">Connecter Strava</button>`}</div></div>`;
+  <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${a.strava ? `<button class="btn sm" data-a="stravaSync">🔄 Synchroniser</button><button class="btn sm ghost" data-a="stravaOn">Reconnecter (toutes mes activités)</button><button class="btn sm ghost" data-a="stravaOff">Déconnecter</button>` : `<button class="btn sm" data-a="stravaOn">Connecter Strava</button>`}</div></div>`;
 }
 (function () { try { const q = new URLSearchParams(location.search), v = q.get('strava'); if (!v) return; history.replaceState(null, '', location.pathname); setTimeout(() => toast(v === 'ok' ? '✓ Strava connecté' : v === 'scope' ? 'Autorise la lecture de tes activités pour connecter Strava' : 'Connexion Strava échouée, réessaie'), 1500); } catch (e) {} })();
 /* ---- Export .FIT (séance structurée pour montre) ---- */
@@ -1662,7 +1662,7 @@ const A_ = {
     const nm = ((s.title || STYPES[s.type][0]).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'seance') + '_' + t.dataset.d + '.fit';
     fitSave(nm, FIT.build(s, a)); },
   async stravaOn(t) { try { t.disabled = true; const j = await stravaCall('url'); location.href = j.url; } catch (e) { t.disabled = false; toast(e.message); } },
-  async stravaSync(t) { try { t.disabled = true; toast('Synchronisation…'); const j = await stravaCall('sync'); await loadAll(); render(); toast(j.imported ? '✓ ' + j.imported + ' séance(s) importée(s)' : 'Déjà à jour'); } catch (e) { t.disabled = false; toast(e.message); } },
+  async stravaSync(t) { try { t.disabled = true; toast('Synchronisation…'); const j = await stravaCall('sync'); await loadAll(); render(); toast((j.found || 0) + ' activité(s) trouvée(s) sur Strava (30 jours) · ' + (j.imported ? j.imported + ' importée(s)' : 'rien de nouveau') + ((j.found || 0) < 5 ? '. Si des séances manquent : Reconnecter (toutes mes activités).' : '')); } catch (e) { t.disabled = false; toast(e.message); } },
   async stravaOff() { if (!confirm('Déconnecter Strava ?')) return; try { await stravaCall('disconnect'); const a = A(S.linked); if (a) a.strava = false; render(); toast('Strava déconnecté'); } catch (e) { toast(e.message); } },
   wxPlace() { ui.modal = wxPlaceModal(); render(); },
   wxDay(t, e) { if (e) e.stopPropagation(); ui.modal = wxDayModal(t.dataset.k); render(); },
