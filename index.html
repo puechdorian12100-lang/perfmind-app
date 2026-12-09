@@ -113,7 +113,7 @@ a.ytb.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--lin
 .wxd .tn{font-size:12px;color:var(--mut)}
 .wxd .rn{font-size:11px;color:#2E6FBF;font-weight:700}
 .wxd .wd{font-size:10px;color:var(--mut)}
-.wxchip{font-size:14px;line-height:1;white-space:nowrap;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 9px;cursor:pointer}
+.day .row .btn.sm{white-space:nowrap}.wxchip{font-size:14px;line-height:1;white-space:nowrap;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 9px;cursor:pointer}
 .wxchip.norm{font-style:italic;font-weight:600;opacity:.85;border-style:dashed}
 /* tabbar */
 nav.tabs{position:fixed;bottom:0;width:100%;max-width:480px;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 4px calc(56px + env(safe-area-inset-bottom));z-index:6}
@@ -152,6 +152,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--or)}
 textarea{min-height:90px;resize:vertical}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .avatar{width:42px;height:42px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:15px;flex:none;border:2px solid var(--or)}
+.stv{font-weight:800;color:#E8702A}.stvhint{margin-top:6px;font-size:12px;font-weight:700;color:var(--or);background:var(--or-soft);border-radius:10px;padding:6px 10px}
 .paywk{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:14px;padding:10px 14px;margin-bottom:12px;font-weight:800;font-size:15px;color:#fff;text-align:left}.paywk .e{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.25);display:grid;place-items:center;font-size:16px;flex:none}.paywk.ok{background:#16a34a}.paywk.ko{background:#dc2626}.paywk small{display:block;font-weight:600;opacity:.9;font-size:12px}
 .pay{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:16px;font-weight:800;color:#fff;border:0;flex:none}.pay.ok{background:#16a34a}.pay.ko{background:#dc2626}
 .badge{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--or-soft);color:var(--or)}
@@ -530,7 +531,7 @@ async function loadAll() {
     fetchAll('goals', ['date', 'id']), fetchAll('messages', ['created_at', 'id']), fetchAll('templates', ['title', 'id']), fetchAll('week_payments', ['athlete_id', 'week'])]);
   const by = {};
   S.athletes = ath.map(r => { const a = { id: r.id, name: r.name, code: r.code, archived: r.archived, disc: r.disc, fcmax: nz(r.fcmax), fcrest: nz(r.fcrest), vma: nz(r.vma), ftp: nz(r.ftp), weight: nz(r.weight), hxPace: r.hx_pace || '', sports: r.sports || [], paidUntil: r.paid_until || '', strava: !!r.strava, hx: r.hx || {}, constraints: r.constraints || '', daysOff: r.days_off || [], user_id: r.user_id, weeks: {}, goals: [], sessions: {}, messages: [] }; by[a.id] = a; return a; });
-  ses.forEach(r => { const a = by[r.athlete_id]; if (a) (a.sessions[r.date] = a.sessions[r.date] || []).push({ id: r.id, type: STYPES[r.type] ? r.type : 'other', title: r.title, dur: nz(r.dur), dist: nz(r.dist), elev: nz(r.elev), desc: r.descr, done: r.done, feel: r.feel, rpe: r.rpe || '', byAthlete: !!r.by_athlete }); });
+  ses.forEach(r => { const a = by[r.athlete_id]; if (a) (a.sessions[r.date] = a.sessions[r.date] || []).push({ id: r.id, type: STYPES[r.type] ? r.type : 'other', title: r.title, dur: nz(r.dur), dist: nz(r.dist), elev: nz(r.elev), desc: r.descr, done: r.done, feel: r.feel, rpe: r.rpe || '', byAthlete: !!r.by_athlete, stravaId: r.strava_id || null }); });
   wk.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].weeks[r.week] = r.type; });
   S.athletes.forEach(a => { a.wpaid = {}; }); wpay.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].wpaid[r.week] = true; });
   gl.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].goals.push({ id: r.id, name: r.name, date: r.date, prio: r.prio, details: r.details || '', byAthlete: !!r.by_athlete }); });
@@ -774,7 +775,7 @@ function rxStop() { const s = RXS; if (!s) return; s.running = false; clearInter
 const WX_DEF = { name: 'Millau', lat: 44.0997, lon: 3.0785 };
 let WX = { loc: null, days: {}, loading: false, err: '' };
 const wxLoc = () => { if (!WX.loc) { try { WX.loc = JSON.parse(lsGet('perfmind.loc') || 'null'); } catch (e) {} if (!WX.loc || !isFinite(WX.loc.lat)) WX.loc = { ...WX_DEF }; } return WX.loc; };
-function wxIcon(c) { if (c === 0) return '☀️'; if (c === 1) return '🌤️'; if (c === 2) return '⛅'; if (c === 3) return '☁️'; if (c === 45 || c === 48) return '🌫️'; if (c >= 51 && c <= 57) return '🌦️'; if ((c >= 61 && c <= 67) || c === 80 || c === 81 || c === 82) return '🌧️'; if ((c >= 71 && c <= 77) || c === 85 || c === 86) return '🌨️'; if (c >= 95) return '⛈️'; return '🌡️'; }
+function wxIcon(c) { if (c === 0) return '☀️'; if (c === 1) return '🌤️'; if (c === 2) return '⛅'; if (c === 3) return '☁️'; if (c === 45 || c === 48) return '☁️'; if (c >= 51 && c <= 57) return '🌦️'; if ((c >= 61 && c <= 67) || c === 80 || c === 81 || c === 82) return '🌧️'; if ((c >= 71 && c <= 77) || c === 85 || c === 86) return '🌨️'; if (c >= 95) return '⛈️'; return '🌡️'; }
 async function wxLoad(force) {
   const l = wxLoc(), key = 'perfmind.wx.' + l.lat.toFixed(2) + ',' + l.lon.toFixed(2);
   if (!force) { try { const c = JSON.parse(lsGet(key) || 'null'); if (c && Date.now() - c.t < 3 * 36e5) { WX.days = c.d; wxNorm().then(() => { if (ui.tab === 'plan' || ui.tab === 'team') render(); }); if (ui.tab === 'plan' || ui.tab === 'team') render(); return; } } catch (e) {} }
@@ -1004,10 +1005,13 @@ function teamCard(a) {
   return `<div class="card${rem ? ' remind' : ''}" data-a="openAthlete" data-id="${a.id}" style="cursor:pointer">${rem ? `<div class="remtag">⚠️ Plan du ${fmtD(rw)} à remplir</div>` : ''}
     <div class="row"><div class="avatar">${esc(a.name.trim().slice(0, 2).toUpperCase())}</div>
     <div class="sp"><div style="font-weight:800;font-size:16px">${esc(a.name)} ${u ? '<span class="badge">' + u + ' msg</span>' : ''}</div>
-    <div class="small mut">${DISC[a.disc || 'run'][1]} ${DISC[a.disc || 'run'][0]} · ${st.done}/${st.n} séances · ${Math.round(st.min / 6) / 10} h prévues</div></div>
+    <div class="small mut">${DISC[a.disc || 'run'][1]} ${DISC[a.disc || 'run'][0]} · ${st.done}/${st.n} séances · ${Math.round(st.min / 6) / 10} h prévues</div>${stravaLine(a)}</div>
     ${ui.range === 'week' && wt ? `<span class="badge" style="background:${WTYPES[wt][2]};color:#fff">${WTYPES[wt][1]} ${WTYPES[wt][0]}</span>` : ''}${payBtn(a, true)}</div></div>`;
 }
 
+const lastStrava = a => { let best = null; for (const [d, arr] of Object.entries(a.sessions)) for (const s of arr) if (s.stravaId && (!best || d > best.d)) best = { d, s }; return best; };
+const ago = d => { const n = Math.round((new Date(iso(new Date())) - new Date(d)) / 864e5); return n <= 0 ? "aujourd'hui" : n === 1 ? 'hier' : 'il y a ' + n + ' j'; };
+const stravaLine = a => { if (!a.strava) return ''; const l = lastStrava(a); return `<div class="small" style="margin-top:2px"><span class="stv">🟧 Strava</span> ${l ? esc(l.s.title || STYPES[l.s.type][0]) + (l.s.dur ? ' · ' + l.s.dur + ' min' : '') + (l.s.dist ? ' · ' + l.s.dist + ' km' : '') + ' · ' + ago(l.d) : '<span class="mut">connecté, aucune activité reçue</span>'}</div>`; };
 /* ---- Fiche athlète ---- */
 const SUBS = [['plan', 'Plan'], ['zones', 'Zones'], ['year', 'Année'], ['stats', 'Chiffres'], ['goals', 'Objectifs'], ['notes', 'Notes'], ['track', 'Suivi']];
 function athleteView() {
@@ -1037,13 +1041,13 @@ function planView(a) {
     const d = addDays(mon, i), k = iso(d), arr = a.sessions[k] || [];
     const off = (a.daysOff || []).includes(i);
     days += `<div class="day ${k === today ? 'today' : ''} ${off ? 'off' : ''}">
-      <div class="row"><h4>${DJ[i]} ${d.getDate()} ${MOIS[d.getMonth()].slice(0, 3).toLowerCase()}.</h4>${off ? '<span class="badge" style="background:var(--line);color:var(--mut)">Jour off</span>' : ''}${wxChip(k)}<span class="sp"></span>
+      <div class="row"><h4>${DJ[i]} ${d.getDate()} ${MOIS[d.getMonth()].slice(0, 3).toLowerCase()}.</h4>${off ? '<span class="badge" style="background:var(--line);color:var(--mut)" title="Jour off">Off</span>' : ''}${wxChip(k)}<span class="sp"></span>
       ${S.role === 'coach' ? `<button class="btn sm ghost" data-a="addSess" data-d="${k}">+ Séance</button>` : `<button class="btn sm ghost" data-a="addDone" data-d="${k}">+ Séance faite</button>`}</div>
       ${a.goals.filter(g => g.date === k).map(g => `<div style="margin-top:6px"><span class="badge" style="background:#B3261E;color:#fff">🎯 Objectif ${esc(g.prio)} · ${esc(g.name)}</span></div>`).join('')}
       ${arr.map(s => `<div class="sess ${s.done ? 'done' : ''}">
         <span class="sd" style="background:${FAM_COL[sportFam(s.type, a)]}"></span>
         <div class="sp" data-a="editSess" data-d="${k}" data-id="${s.id}" style="cursor:pointer">${sportBadge(s.type, a)}<div class="t">${esc(s.title || STYPES[s.type][0])}</div>
-        <div class="m">${STYPES[s.type][0]}${s.dur ? ' · ' + s.dur + ' min' : ''}${s.dist ? ' · ' + s.dist + ' km' : ''}${s.elev ? ' · ' + s.elev + ' m D+' : ''}${s.rpe ? ' · RPE ' + s.rpe : ''}${s.byAthlete ? ' · ajoutée par l\'athlète' : ''}</div>${s.desc ? `<div class="sdesc">${esc(s.desc)}</div>` : ''}${s.type === 'mental' ? `<button type="button" class="btn sm" style="margin-top:8px" data-a="tab" data-k="mental">🧠 Choisir ma méditation</button>` : ''}${s.type !== 'mental' && s.type !== 'rest' && s.type !== 'race' ? `<button type="button" class="btn sm ghost" style="margin-top:8px" data-a="fitDl" data-d="${k}" data-id="${s.id}">⌚ Fichier montre (.fit)</button>` : ''}${s.feel ? `<div class="sfeel"><b>${S.role === 'coach' ? 'Ressenti de l\'athlète' : 'Mon ressenti'}</b>${esc(s.feel)}</div>` : ''}</div>
+        <div class="m">${STYPES[s.type][0]}${s.dur ? ' · ' + s.dur + ' min' : ''}${s.dist ? ' · ' + s.dist + ' km' : ''}${s.elev ? ' · ' + s.elev + ' m D+' : ''}${s.rpe ? ' · RPE ' + s.rpe : ''}${s.stravaId ? ' · <span class="stv">🟧 Strava</span>' : s.byAthlete ? ' · ajoutée par l\'athlète' : ''}</div>${s.desc && !(s.stravaId && s.desc === 'Importée depuis Strava') ? `<div class="sdesc">${esc(s.desc)}</div>` : ''}${s.stravaId && !s.rpe && !s.feel ? (S.role === 'athlete' ? `<div class="stvhint">✍️ Données importées de Strava. Il te reste ton RPE et ton ressenti : touche la séance.</div>` : `<div class="stvhint">En attente du RPE et du ressenti de l'athlète</div>`) : ''}${s.type === 'mental' ? `<button type="button" class="btn sm" style="margin-top:8px" data-a="tab" data-k="mental">🧠 Choisir ma méditation</button>` : ''}${s.type !== 'mental' && s.type !== 'rest' && s.type !== 'race' ? `<button type="button" class="btn sm ghost" style="margin-top:8px" data-a="fitDl" data-d="${k}" data-id="${s.id}">⌚ Fichier montre (.fit)</button>` : ''}${s.feel ? `<div class="sfeel"><b>${S.role === 'coach' ? 'Ressenti de l\'athlète' : 'Mon ressenti'}</b>${esc(s.feel)}</div>` : ''}</div>
         <button class="chk ${s.done ? 'on' : ''}" data-a="toggleDone" data-d="${k}" data-id="${s.id}" aria-label="Réalisée">✓</button></div>`).join('')}
     </div>`;
   }
