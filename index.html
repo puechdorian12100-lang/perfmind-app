@@ -466,7 +466,7 @@ let pending = 0, syncErr = false, lastWrite = 0;
 function setSync() { const e = document.querySelector('.sync'); if (e) e.textContent = syncErr ? 'Erreur de synchro' : pending ? 'Synchro…' : 'Enregistré'; }
 async function dbw(fn) {
   pending++; lastWrite = Date.now(); setSync();
-  try { const r = await fn(); if (r && r.error) throw r.error; syncErr = false; return r || {}; }
+  try { const r = await fn(); if (r && r.error) throw r.error; syncErr = false; try { if (S.role === 'coach' && ui.aid && A(ui.aid) && A(ui.aid).icu && /'sessions'/.test(String(fn))) icuAuto(ui.aid); } catch (e) {} return r || {}; }
   catch (e) { console.error(e); syncErr = true; toast(/jwt|token/i.test(e.message || '') ? 'Session expirée, reconnecte-toi' : 'Erreur de synchronisation'); return null; }
   finally { pending--; setSync(); }
 }
@@ -530,7 +530,7 @@ async function loadAll() {
     fetchAll('athletes', ['created_at', 'id']), fetchAll('sessions', ['date', 'created_at', 'id']), fetchAll('weeks', ['athlete_id', 'week']),
     fetchAll('goals', ['date', 'id']), fetchAll('messages', ['created_at', 'id']), fetchAll('templates', ['title', 'id']), fetchAll('week_payments', ['athlete_id', 'week'])]);
   const by = {};
-  S.athletes = ath.map(r => { const a = { id: r.id, name: r.name, code: r.code, archived: r.archived, disc: r.disc, fcmax: nz(r.fcmax), fcrest: nz(r.fcrest), vma: nz(r.vma), ftp: nz(r.ftp), weight: nz(r.weight), hxPace: r.hx_pace || '', sports: r.sports || [], paidUntil: r.paid_until || '', strava: !!r.strava, hx: r.hx || {}, constraints: r.constraints || '', daysOff: r.days_off || [], user_id: r.user_id, weeks: {}, goals: [], sessions: {}, messages: [] }; by[a.id] = a; return a; });
+  S.athletes = ath.map(r => { const a = { id: r.id, name: r.name, code: r.code, archived: r.archived, disc: r.disc, fcmax: nz(r.fcmax), fcrest: nz(r.fcrest), vma: nz(r.vma), ftp: nz(r.ftp), weight: nz(r.weight), hxPace: r.hx_pace || '', sports: r.sports || [], paidUntil: r.paid_until || '', strava: !!r.strava, icu: !!r.icu, hx: r.hx || {}, constraints: r.constraints || '', daysOff: r.days_off || [], user_id: r.user_id, weeks: {}, goals: [], sessions: {}, messages: [] }; by[a.id] = a; return a; });
   ses.forEach(r => { const a = by[r.athlete_id]; if (a) (a.sessions[r.date] = a.sessions[r.date] || []).push({ id: r.id, type: STYPES[r.type] ? r.type : 'other', title: r.title, dur: nz(r.dur), dist: nz(r.dist), elev: nz(r.elev), desc: r.descr, done: r.done, feel: r.feel, rpe: r.rpe || '', byAthlete: !!r.by_athlete, stravaId: r.strava_id || null }); });
   wk.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].weeks[r.week] = r.type; });
   S.athletes.forEach(a => { a.wpaid = {}; }); wpay.forEach(r => { if (by[r.athlete_id]) by[r.athlete_id].wpaid[r.week] = true; });
@@ -846,6 +846,22 @@ function stravaCard() {
   <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${a.strava ? `<button class="btn sm" data-a="stravaSync">🔄 Synchroniser</button><button class="btn sm ghost" data-a="stravaOn">Reconnecter (toutes mes activités)</button><button class="btn sm ghost" data-a="stravaOff">Déconnecter</button>` : `<button class="btn sm" data-a="stravaOn">Connecter Strava</button>`}</div></div>`;
 }
 (function () { try { const q = new URLSearchParams(location.search), v = q.get('strava'); if (!v) return; history.replaceState(null, '', location.pathname); setTimeout(() => toast(v === 'ok' ? '✓ Strava connecté' : v === 'scope' ? 'Autorise la lecture de tes activités pour connecter Strava' : 'Connexion Strava échouée, réessaie'), 1500); } catch (e) {} })();
+/* ---- Intervals.icu (envoi des séances vers la montre) ---- */
+async function icuCall(action, body) {
+  const { data } = await sb.auth.getSession(), tok = data.session && data.session.access_token;
+  const r = await fetch(SB_URL + '/functions/v1/intervals?action=' + action, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || 'Erreur ' + r.status); return j;
+}
+let icuT = null;
+function icuAuto(aid) { clearTimeout(icuT); icuT = setTimeout(() => { const a = A(aid); const to = iso(addDays(new Date(Math.max(Date.now() + 14 * 864e5, ui.wk ? addDays(ui.wk, 7).getTime() : 0)), 0)); icuCall('push', { athlete_id: aid, to }).catch(() => {}); }, 4000); }
+function icuCard() {
+  const a = A(S.linked); if (!a || S.role !== 'athlete') return '';
+  if (a.icu) return `<div class="card"><div style="font-weight:800">⌚ Intervals.icu</div><div class="small mut">Connecté : les séances de ton plan sont envoyées dans ton calendrier Intervals, puis sur ta montre.</div>
+  <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-a="icuPush">⌚ Envoyer mes 14 prochains jours</button><button class="btn sm ghost" data-a="icuOff">Déconnecter</button></div></div>`;
+  return `<div class="card"><div style="font-weight:800">⌚ Intervals.icu <span class="small mut">(séances sur ta montre)</span></div>
+  <ol class="small" style="margin:8px 0 10px 18px;padding:0;line-height:1.5"><li><a href="https://intervals.icu/signup" target="_blank" rel="noopener" style="color:var(--or);font-weight:700">Crée ton compte gratuit Intervals.icu</a> (tu peux te connecter avec Strava ou Google).</li><li>Dans Intervals, Réglages, Connexions : relie ta montre (Garmin, Coros, Suunto ou Polar).</li><li>Dans Réglages, Developer Settings : génère ta clé d'accès et note ton identifiant (du type i123456).</li><li>Colle-les ci-dessous.</li></ol>
+  <form data-a="icuConnect" class="authf" style="gap:8px"><input type="text" name="icu_id" placeholder="Identifiant (ex. i123456)" autocomplete="off" autocapitalize="off" required><input type="password" name="api_key" placeholder="Clé d'accès (API key)" autocomplete="off" required><button class="btn block" type="submit">Connecter Intervals.icu</button></form></div>`;
+}
 /* ---- Export .FIT (séance structurée pour montre) ---- */
 const FIT = (() => {
   const crc16 = (b, c = 0) => { const T = [0, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400]; for (const x of b) { let t = T[c & 15]; c = (c >> 4) & 0x0FFF; c = c ^ t ^ T[x & 15]; t = T[c & 15]; c = (c >> 4) & 0x0FFF; c = c ^ t ^ T[(x >> 4) & 15]; } return c; };
@@ -1053,7 +1069,7 @@ function planView(a) {
   }
   return `<div class="row" style="margin-bottom:12px"><button class="ic-btn" data-a="prev">‹</button><div class="sp" style="text-align:center"><div style="font-weight:700">${fmtD(mon)} – ${fmtD(addDays(mon, 6))}</div>${wt ? `<span class="badge" style="background:${WTYPES[wt][2]};color:#fff">${WTYPES[wt][1]} ${WTYPES[wt][0]}</span>` : '<span class="small mut">Type de semaine non défini</span>'}</div><button class="ic-btn" data-a="next">›</button></div>
 ${(() => { const ok = payOk(a, mon), lab = fmtD(mon) + ' – ' + fmtD(addDays(mon, 6)), inner = `<span class="e">€</span><span class="sp">${ok ? '✓ Semaine payée' : 'Paiement à valider'}<small>Semaine du ${lab}${S.role === 'coach' ? ' · touche pour ' + (ok ? 'annuler' : 'valider') : ''}</small></span>`; return S.role === 'coach' ? `<button class="paywk ${ok ? 'ok' : 'ko'}" data-a="payWeek" data-id="${a.id}" data-wk="${iso(mon)}">${inner}</button>` : `<div class="paywk ${ok ? 'ok' : 'ko'}">${inner}</div>`; })()}
-  <div class="row" style="margin-bottom:12px"><button class="btn sm ghost" data-a="today">Aujourd'hui</button>${S.role === 'coach' ? '<button class="btn sm ghost" data-a="copyWeek">⧉ Copier</button><button class="btn sm ghost" data-a="tplLib">📚 Modèles</button>' + (dupCount(a, mon) ? `<button class="btn sm" data-a="mergeDup">⚡ Fusionner ${dupCount(a, mon)} doublon${dupCount(a, mon) > 1 ? 's' : ''}</button>` : '') : ''}</div>
+  <div class="row" style="margin-bottom:12px"><button class="btn sm ghost" data-a="today">Aujourd'hui</button>${a.icu ? '<button class="btn sm ghost" data-a="icuPush">⌚ Envoyer sur la montre</button>' : ''}${S.role === 'coach' ? '<button class="btn sm ghost" data-a="copyWeek">⧉ Copier</button><button class="btn sm ghost" data-a="tplLib">📚 Modèles</button>' + (dupCount(a, mon) ? `<button class="btn sm" data-a="mergeDup">⚡ Fusionner ${dupCount(a, mon)} doublon${dupCount(a, mon) > 1 ? 's' : ''}</button>` : '') : ''}</div>
   <div class="card row" style="justify-content:space-around;text-align:center"><div><div class="title">${st.done}/${st.n}</div><div class="tag">séances</div></div><div><div class="title">${Math.round(st.dmin / 6) / 10}<span class="mut" style="font-size:13px"> / ${Math.round(st.min / 6) / 10} h</span></div><div class="tag">durée</div></div><div><div class="title">${Math.round(st.dkm)}<span class="mut" style="font-size:13px"> / ${Math.round(st.km)} km</span></div><div class="tag">distance</div></div></div>
   ${days}`;
 }
@@ -1233,6 +1249,7 @@ function moreView() {
   <div class="card row"><div class="sp"><div style="font-weight:800">🌙 Mode sombre</div></div><button class="btn sm ${S.dark ? '' : 'ghost'}" data-a="dark">${S.dark ? 'Activé' : 'Désactivé'}</button></div>
   ${pushCard()}
   ${stravaCard()}
+  ${icuCard()}
   ${S.role === 'athlete' ? mySports() + myPhys() : ''}
   ${S.role === 'coach' ? `<div class="card"><label class="f" style="margin-top:0">Ton nom de coach</label><input type="text" data-in="coach" value="${esc(S.coach)}" placeholder="Dorian Puech"></div>
   ${lg ? `<button class="btn block" data-a="importLegacy" style="margin-bottom:8px">Importer les données de cet appareil (${lg.athletes.length} athlète${lg.athletes.length > 1 ? 's' : ''})</button>` : ''}
@@ -1664,6 +1681,9 @@ const A_ = {
   async stravaOn(t) { try { t.disabled = true; const j = await stravaCall('url'); location.href = j.url; } catch (e) { t.disabled = false; toast(e.message); } },
   async stravaSync(t) { try { t.disabled = true; toast('Synchronisation…'); const j = await stravaCall('sync'); await loadAll(); render(); toast((j.found || 0) + ' activité(s) trouvée(s) sur Strava (30 jours) · ' + (j.imported ? j.imported + ' importée(s)' : 'rien de nouveau') + ((j.found || 0) < 5 ? '. Si des séances manquent : Reconnecter (toutes mes activités).' : '')); } catch (e) { t.disabled = false; toast(e.message); } },
   async stravaOff() { if (!confirm('Déconnecter Strava ?')) return; try { await stravaCall('disconnect'); const a = A(S.linked); if (a) a.strava = false; render(); toast('Strava déconnecté'); } catch (e) { toast(e.message); } },
+  async icuConnect(t, e) { e.preventDefault(); const f = new FormData(t), btn = t.querySelector('button'); try { btn.disabled = true; toast('Vérification…'); const j = await icuCall('connect', { icu_id: String(f.get('icu_id') || ''), api_key: String(f.get('api_key') || '') }); const a = A(S.linked); if (a) a.icu = true; render(); toast('✓ Intervals.icu connecté' + (j.sent ? ' · ' + j.sent + ' séance(s) envoyée(s)' : '')); } catch (er) { btn.disabled = false; toast(er.message); } },
+  async icuPush(t) { const a = A(ui.aid || S.linked); if (!a) return; const today = new Date(), from = ui.wk && S.role === 'coach' && ui.wk > today ? ui.wk : today, to = ui.wk && S.role === 'coach' ? addDays(ui.wk, 13) : addDays(today, 14); try { t.disabled = true; toast('Envoi…'); const j = await icuCall('push', { athlete_id: a.id, from: iso(from), to: iso(to < from ? addDays(from, 13) : to) }); toast('✓ ' + j.sent + ' séance(s) envoyée(s) vers Intervals.icu' + (j.removed ? ' · ' + j.removed + ' retirée(s)' : '')); } catch (er) { toast(er.message); } t.disabled = false; },
+  async icuOff() { if (!confirm('Déconnecter Intervals.icu ?')) return; const a = A(S.linked); try { await icuCall('disconnect', { athlete_id: a.id }); a.icu = false; render(); toast('Intervals.icu déconnecté'); } catch (er) { toast(er.message); } },
   wxPlace() { ui.modal = wxPlaceModal(); render(); },
   wxDay(t, e) { if (e) e.stopPropagation(); ui.modal = wxDayModal(t.dataset.k); render(); },
   async wxSearch(t, e) { e.preventDefault(); const q = String(new FormData(t).get('q') || '').trim(); if (!q) return;
